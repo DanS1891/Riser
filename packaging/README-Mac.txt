@@ -1,4 +1,4 @@
-RISER RACK 0.1.0 (Mac, Apple Silicon and Intel)
+RISER RACK 0.1.1 (Mac, Apple Silicon and Intel)
 
 INSTALL
 In Finder, use Go > Go to Folder... and paste each path.

@@ -13,18 +13,8 @@ One-knob build-ups with a modular effects rack. A VST3 and Audio Unit effect for
 
 Get the zip for your computer from [Releases](../../releases). The README inside has the install steps. Patch notes are in [CHANGELOG.md](CHANGELOG.md).
 
-## Build it on your Mac
-
-If the Mac download isn't there yet, your own Mac can build it, free. Open Terminal, paste this and press Enter:
-
-```
-curl -fsSL https://raw.githubusercontent.com/DanS1891/Riser/main/build-on-my-mac.sh | bash
-```
-
-It builds Riser Rack, Vocal FX and Chord Maker and puts them in your plugin folders. The first time it asks to install Apple's free developer tools: press Install, wait, then run it again. To build just one, add its name: `| bash -s riser` (or `vocal`, `chords`).
-
 ## Build it yourself
 
 `cmake -S . -B build && cmake --build build` downloads [JUCE](https://juce.com) and builds the plugin. Add `-DRR_TESTS=ON` and build `RRTest` for the offline tests.
 
-Made with JUCE. The Geist font is under the SIL Open Font Licence (`Fonts/OFL.txt`).
+Made with JUCE. The Geist and Oswald fonts are under the SIL Open Font Licence (`Fonts/OFL.txt`, `Fonts/Oswald-OFL.txt`).

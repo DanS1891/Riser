@@ -2,6 +2,14 @@
 
 Newest first. Times are UK time.
 
+## v0.1.1 (23 December 2026, 16:46)
+
+**New look**
+- Industrial design: worn concrete plate in a black frame with screws, black hardware panels and crimson highlights.
+- A heavy black Tension knob with a red ring, and marks where Variation (60%) and Closing (85%) begin.
+- Tall condensed lettering for the name, buttons, slots and labels.
+- The Tension percentage now sits under the knob.
+
 ## v0.1.0 (23 December 2026, 16:14)
 
 **First version**

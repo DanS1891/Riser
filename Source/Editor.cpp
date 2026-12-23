@@ -2,13 +2,16 @@
 #include "BinaryData.h"
 using namespace rr;
 
-const juce::Colour Editor::back (0xff121215), Editor::card (0xff1c1b21), Editor::btn (0xff2a2930), Editor::btnOver (0xff36343e), Editor::accent (0xffff5a36),
-                   Editor::hot (0xffffb23d), Editor::ink (0xfff2f0f7), Editor::dim (0xffb2adc2), Editor::pick2 (0xff3a2420);
+// worn concrete, black hardware, crimson
+const juce::Colour Editor::back (0xff161618), Editor::card (0xff1c1c1f), Editor::btn (0xff26262a), Editor::btnOver (0xff33333a), Editor::accent (0xffc8163c),
+                   Editor::hot (0xffff5c74), Editor::ink (0xfff1efeb), Editor::dim (0xffa8a5a0), Editor::pick2 (0xff35181f), Editor::plateInk (0xff19191b), Editor::plateDim (0xff57534e);
 
 Look::Look()
 {
     face[0] = juce::Typeface::createSystemTypefaceFor (BinaryData::UiMedium_ttf, BinaryData::UiMedium_ttfSize);
     face[1] = juce::Typeface::createSystemTypefaceFor (BinaryData::UiSemi_ttf, BinaryData::UiSemi_ttfSize);
+    face[2] = juce::Typeface::createSystemTypefaceFor (BinaryData::Oswald500_ttf, BinaryData::Oswald500_ttfSize);
+    face[3] = juce::Typeface::createSystemTypefaceFor (BinaryData::Oswald700_ttf, BinaryData::Oswald700_ttfSize);
     setColour (juce::TooltipWindow::backgroundColourId, Editor::ink); setColour (juce::TooltipWindow::textColourId, Editor::back);
     setColour (juce::PopupMenu::backgroundColourId, Editor::card); setColour (juce::PopupMenu::textColourId, Editor::ink);
     setColour (juce::PopupMenu::highlightedBackgroundColourId, Editor::accent); setColour (juce::PopupMenu::highlightedTextColourId, Editor::back);
@@ -22,50 +25,68 @@ juce::Font Look::font (float h, bool bold) const
     juce::Font f (face[bold ? 1 : 0]); f.setHeight (h * 1.18f); return f;
 #endif
 }
+juce::Font Look::cond (float h, bool bold) const
+{
+#if JUCE_MAJOR_VERSION >= 8
+    return juce::Font (juce::FontOptions (face[bold ? 3 : 2]).withHeight (h * 1.25f));
+#else
+    juce::Font f (face[bold ? 3 : 2]); f.setHeight (h * 1.25f); return f;
+#endif
+}
 void Look::drawButtonBackground (juce::Graphics& g, juce::Button& b, const juce::Colour&, bool over, bool down)
 {
-    const auto r = b.getLocalBounds().toFloat(); juce::Colour c = over ? Editor::btnOver : Editor::btn;
-    if (b.getToggleState()) c = Editor::accent;
-    if (down) c = c.darker (0.15f);
-    g.setColour (c); g.fillRoundedRectangle (r, 7);
+    const auto r = b.getLocalBounds().toFloat();
+    g.setColour (juce::Colours::black.withAlpha (0.35f)); g.fillRoundedRectangle (r.translated (0, 2), 3);          // a shadow on the plate
+    juce::Colour top = over ? juce::Colour (0xff36363c) : juce::Colour (0xff2c2c31), bot = over ? juce::Colour (0xff222226) : juce::Colour (0xff18181b);
+    if (b.getToggleState()) { top = juce::Colour (0xffd81e47); bot = juce::Colour (0xff96102c); }
+    if (down) std::swap (top, bot);
+    g.setGradientFill (juce::ColourGradient (top, 0, r.getY(), bot, 0, r.getBottom(), false)); g.fillRoundedRectangle (r, 3);
+    g.setColour (juce::Colours::white.withAlpha (b.getToggleState() ? 0.25f : 0.08f)); g.drawHorizontalLine ((int) r.getY() + 1, r.getX() + 3, r.getRight() - 3);
+    g.setColour (juce::Colours::black.withAlpha (0.7f)); g.drawRoundedRectangle (r.reduced (0.5f), 3, 1);
 }
 void Look::drawButtonText (juce::Graphics& g, juce::TextButton& b, bool, bool)
 {
-    g.setColour (b.getToggleState() ? Editor::back : Editor::ink); const float size = b.getProperties().getWithDefault ("size", 13.5f);
-    g.setFont (font (size, b.getToggleState())); g.drawFittedText (b.getButtonText(), b.getLocalBounds().reduced (4, 0), juce::Justification::centred, 2);
+    g.setColour (Editor::ink.withAlpha (b.isEnabled() ? 1.0f : 0.5f)); const float size = b.getProperties().getWithDefault ("size", 13.5f);
+    g.setFont (cond (size, true)); g.drawFittedText (b.getButtonText().toUpperCase(), b.getLocalBounds().reduced (4, 0), juce::Justification::centred, 1);
 }
 void Look::drawRotarySlider (juce::Graphics& g, int x, int y, int w, int h, float pos, float, float, juce::Slider& s)
 {
-    const auto r = juce::Rectangle<float> ((float) x, (float) y, (float) w, (float) h).reduced (8); const float a0 = -2.5f, a1 = 2.5f, now = a0 + (a1 - a0) * pos;
-    const float rad = r.getWidth() / 2 - 10;
-    juce::Path base, val; base.addCentredArc (r.getCentreX(), r.getCentreY(), rad, rad, 0, a0, a1, true); val.addCentredArc (r.getCentreX(), r.getCentreY(), rad, rad, 0, a0, now, true);
-    g.setColour (juce::Colour (0xff2c2a33)); g.strokePath (base, juce::PathStrokeType (16, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-    juce::ColourGradient grad (Editor::hot, r.getX(), r.getBottom(), Editor::accent, r.getRight(), r.getY(), false);
-    g.setGradientFill (grad); g.strokePath (val, juce::PathStrokeType (16, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-    // the closing and variation zones, marked on the ring
-    for (auto z : { 0.6f, 0.85f })
+    const auto r = juce::Rectangle<float> ((float) x, (float) y, (float) w, (float) h).reduced (6); const float a0 = -2.4f, a1 = 2.4f, now = a0 + (a1 - a0) * pos;
+    const auto c = r.getCentre(); const float arcR = r.getWidth() / 2 - 8;
+    juce::Path base, val; base.addCentredArc (c.x, c.y, arcR, arcR, 0, a0, a1, true); val.addCentredArc (c.x, c.y, arcR, arcR, 0, a0, now, true);
+    g.setColour (juce::Colour (0x33000000)); g.strokePath (base, juce::PathStrokeType (5, juce::PathStrokeType::curved, juce::PathStrokeType::butt));
+    g.setColour (Editor::accent); g.strokePath (val, juce::PathStrokeType (5, juce::PathStrokeType::curved, juce::PathStrokeType::butt));
+    for (auto z : { 0.0f, 0.6f, 0.85f, 1.0f })                        // start, Variation, Closing, end
     {
-        const float a = a0 + (a1 - a0) * z; g.setColour (Editor::ink.withAlpha (0.5f));
-        g.drawLine (r.getCentreX() + std::sin (a) * (rad + 12), r.getCentreY() - std::cos (a) * (rad + 12), r.getCentreX() + std::sin (a) * (rad + 18), r.getCentreY() - std::cos (a) * (rad + 18), 2);
+        const float a = a0 + (a1 - a0) * z; g.setColour (Editor::plateInk.withAlpha (0.75f));
+        g.drawLine (c.x + std::sin (a) * (arcR + 7), c.y - std::cos (a) * (arcR + 7), c.x + std::sin (a) * (arcR + 15), c.y - std::cos (a) * (arcR + 15), 2);
     }
-    const auto in = r.reduced (34); g.setColour (s.isMouseOverOrDragging() ? Editor::btnOver : Editor::card); g.fillEllipse (in);
-    const juce::Point<float> tip (r.getCentreX() + std::sin (now) * (in.getWidth() / 2 - 14), r.getCentreY() - std::cos (now) * (in.getHeight() / 2 - 14));
-    g.setColour (Editor::ink); g.drawLine (r.getCentreX() + std::sin (now) * (in.getWidth() / 2 - 22), r.getCentreY() - std::cos (now) * (in.getHeight() / 2 - 22), tip.x, tip.y, 5);
-    g.setFont (font (34, true)); g.drawText (juce::String (juce::roundToInt (pos * 100)) + "%", in.withTrimmedBottom (in.getHeight() * 0.18f), juce::Justification::centred);
-    g.setColour (Editor::dim); g.setFont (font (12, true)); g.drawText ("TENSION", in.withTrimmedTop (in.getHeight() * 0.42f), juce::Justification::centred);
+    const float kr = arcR - 16; auto body = juce::Rectangle<float> (kr * 2, kr * 2).withCentre (c);
+    for (int i = 6; i > 0; --i) { g.setColour (juce::Colours::black.withAlpha (0.06f)); g.fillEllipse (body.translated (i * 1.2f, i * 2.2f).expanded (i * 1.5f)); }   // shadow
+    g.setGradientFill (juce::ColourGradient (juce::Colour (0xff3a3a3f), body.getX(), body.getY(), juce::Colour (0xff0d0d0f), body.getRight(), body.getBottom(), false)); g.fillEllipse (body);
+    const auto cap = body.reduced (kr * 0.13f);
+    g.setGradientFill (juce::ColourGradient (juce::Colour (0xff141416), cap.getX(), cap.getY(), juce::Colour (0xff2e2e33), cap.getRight(), cap.getBottom(), false)); g.fillEllipse (cap);
+    for (int i = 0; i < 90; ++i)                                         // brushed metal on the cap: two soft highlights going round
+    {
+        const float a = i * 0.0698f, l = std::pow (std::abs (std::sin (a + 0.5f)), 6.0f) * 0.07f;
+        juce::Path sp; sp.addPieSegment (cap, a, a + 0.075f, 0); g.setColour (juce::Colours::white.withAlpha (l)); g.fillPath (sp);
+    }
+    g.setColour (juce::Colours::white.withAlpha (s.isMouseOverOrDragging() ? 0.12f : 0.06f)); g.drawEllipse (cap, 1.2f);
+    g.setColour (Editor::ink); g.drawLine (c.x + std::sin (now) * kr * 0.12f, c.y - std::cos (now) * kr * 0.12f, c.x + std::sin (now) * kr * 0.7f, c.y - std::cos (now) * kr * 0.7f, 6);
 }
 
 // ---------------------------------------------------------------- a slot
 void SlotRow::paint (juce::Graphics& g)
 {
     auto& p = ed.proc; const int k = p.edit.kind[index]; const bool sel = ed.selected == index, on = p.edit.on[index];
-    g.setColour (sel ? Editor::pick2 : Editor::card); g.fillRoundedRectangle (getLocalBounds().toFloat(), 9);
-    if (sel) { g.setColour (Editor::accent); g.drawRoundedRectangle (getLocalBounds().toFloat().reduced (0.5f), 9, 1.3f); }
+    g.setColour (juce::Colours::black.withAlpha (0.3f)); g.fillRoundedRectangle (getLocalBounds().toFloat().translated (0, 2), 4);
+    g.setGradientFill (juce::ColourGradient (sel ? juce::Colour (0xff3e1c24) : juce::Colour (0xff242428), 0, 0, sel ? Editor::pick2 : Editor::card, 0, (float) getHeight(), false)); g.fillRoundedRectangle (getLocalBounds().toFloat(), 4);
+    if (sel) { g.setColour (Editor::accent); g.drawRoundedRectangle (getLocalBounds().toFloat().reduced (0.5f), 4, 1.5f); }
     g.setColour (k ? (on ? Editor::accent : Editor::dim) : Editor::btn); g.fillEllipse (10, getHeight() / 2.0f - 11, 22, 22);
-    g.setColour (k && on ? Editor::back : Editor::ink); g.setFont (ed.look.font (11.5f, true)); g.drawText (juce::String (index + 1), 10, getHeight() / 2 - 11, 22, 22, juce::Justification::centred);
+    g.setColour (Editor::ink); g.setFont (ed.look.cond (12, true)); g.drawText (juce::String (index + 1), 10, getHeight() / 2 - 11, 22, 22, juce::Justification::centred);
     auto na = k ? nameArea() : getLocalBounds().withTrimmedLeft (40).reduced (0, 6); const bool overName = na.contains (hover);
-    g.setColour (k ? Editor::ink.withAlpha (on ? 1.0f : 0.5f) : Editor::dim); g.setFont (ed.look.font (14.5f, k > 0));
-    g.drawText (k ? juce::String (kinds[k].name) : juce::String ("+ Add an effect"), na.removeFromTop (na.getHeight() / 2 + (k ? 0 : 10)), juce::Justification::bottomLeft);
+    g.setColour (k ? Editor::ink.withAlpha (on ? 1.0f : 0.5f) : Editor::dim); g.setFont (ed.look.cond (15.5f, k > 0));
+    g.drawText (k ? juce::String (kinds[k].name).toUpperCase() : juce::String ("+ ADD AN EFFECT"), na.removeFromTop (na.getHeight() / 2 + (k ? 0 : 10)), juce::Justification::bottomLeft);
     if (k) { g.setColour (Editor::dim.withAlpha (on ? 1.0f : 0.5f)); g.setFont (ed.look.font (11.5f)); g.drawText (kinds[k].what, na, juce::Justification::topLeft); }
     if (overName) { g.setColour (Editor::ink.withAlpha (0.08f)); g.fillRoundedRectangle (nameArea().toFloat().expanded (4, 0), 6); }
     if (! k) return;
@@ -77,13 +98,13 @@ void SlotRow::paint (juce::Graphics& g)
     }
     auto box = [&] (juce::Rectangle<int> r, const juce::String& s, bool lit)
     {
-        g.setColour (lit ? Editor::accent : r.contains (hover) ? Editor::btnOver : Editor::btn); g.fillRoundedRectangle (r.toFloat(), 6);
-        g.setColour (lit ? Editor::back : Editor::ink); g.setFont (ed.look.font (12, lit)); g.drawText (s, r, juce::Justification::centred);
+        g.setColour (lit ? Editor::accent : r.contains (hover) ? Editor::btnOver : Editor::btn); g.fillRoundedRectangle (r.toFloat(), 3);
+        g.setColour (Editor::ink); g.setFont (ed.look.cond (12.5f, true)); g.drawText (s.toUpperCase(), r, juce::Justification::centred);
     };
     box (onArea(), on ? "On" : "Off", on);
     auto arrow = [&] (juce::Rectangle<int> r, bool upw)
     {
-        g.setColour (r.contains (hover) ? Editor::btnOver : Editor::btn); g.fillRoundedRectangle (r.toFloat(), 6);
+        g.setColour (r.contains (hover) ? Editor::btnOver : Editor::btn); g.fillRoundedRectangle (r.toFloat(), 3);
         juce::Path a; const auto c = r.toFloat().getCentre(); if (upw) a.addTriangle (c.x - 5, c.y + 3, c.x + 5, c.y + 3, c.x, c.y - 4); else a.addTriangle (c.x - 5, c.y - 3, c.x + 5, c.y - 3, c.x, c.y + 4);
         g.setColour (Editor::ink); g.fillPath (a);
     };
@@ -115,7 +136,8 @@ int CurveView::pointAt (juce::Point<float> s) const
 }
 void CurveView::paint (juce::Graphics& g)
 {
-    g.setColour (Editor::card); g.fillRoundedRectangle (getLocalBounds().toFloat(), 10);
+    g.setColour (juce::Colours::black.withAlpha (0.3f)); g.fillRoundedRectangle (getLocalBounds().toFloat().translated (0, 3), 4);
+    g.setColour (Editor::card); g.fillRoundedRectangle (getLocalBounds().toFloat(), 4); g.setColour (juce::Colours::black); g.drawRoundedRectangle (getLocalBounds().toFloat().reduced (0.5f), 4, 1);
     const auto a = area(); const int k = ed.proc.edit.kind[ed.selected];
     if (! k || kinds[k].count == 0) { g.setColour (Editor::dim); g.setFont (ed.look.font (15)); g.drawFittedText ("Pick an effect for this slot to draw its curves", getLocalBounds().reduced (30), juce::Justification::centred, 2); return; }
     // grid: tension along, the setting up
@@ -140,7 +162,7 @@ void CurveView::paint (juce::Graphics& g)
     // where the knob is now
     const float t = ed.proc.tension(); const auto s = toScreen (t, c.at (t));
     g.setColour (Editor::hot); g.fillRect (s.x - 1, a.getY(), 2.0f, a.getHeight()); g.fillEllipse (s.x - 5, s.y - 5, 10, 10);
-    g.setColour (Editor::ink); g.setFont (ed.look.font (13, true));
+    g.setColour (Editor::ink); g.setFont (ed.look.cond (14, true));
     g.drawText (ed.valueText (ed.selected, ed.param, c.at (t)), (int) juce::jlimit (a.getX(), a.getRight() - 150, s.x + 8), (int) juce::jlimit (a.getY() + 20, a.getBottom() - 24, s.y - 26), 150, 18, juce::Justification::left);
 }
 void CurveView::mouseMove (const juce::MouseEvent& e) { const int o = pointAt (e.position); if (o != over) { over = o; repaint(); } setMouseCursor (o >= 0 ? juce::MouseCursor::DraggingHandCursor : juce::MouseCursor::CrosshairCursor); }
@@ -248,25 +270,81 @@ void Editor::tidy()
     for (auto* r : rows) r->repaint(); view.repaint(); repaint();
 }
 
+// the plate: worn concrete in a black frame, with screws. Drawn once
+void Editor::makePlate()
+{
+    const int W = getWidth(), H = getHeight(); plate = juce::Image (juce::Image::RGB, W, H, true); juce::Random rnd (1891);
+    {
+        // slow blotches and fine grain
+        const int cell = 48, cw = W / cell + 2, ch = H / cell + 2; std::vector<float> lo ((size_t) (cw * ch)); for (auto& v : lo) v = rnd.nextFloat() * 2 - 1;
+        juce::Image::BitmapData d (plate, juce::Image::BitmapData::writeOnly);
+        for (int y = 0; y < H; ++y)
+            for (int x = 0; x < W; ++x)
+            {
+                const float fx = (float) x / cell, fy = (float) y / cell; const int ix = (int) fx, iy = (int) fy; const float tx = fx - ix, ty = fy - iy;
+                auto at = [&] (int a, int b) { return lo[(size_t) (b * cw + a)]; };
+                const float blot = (at (ix, iy) * (1 - tx) + at (ix + 1, iy) * tx) * (1 - ty) + (at (ix, iy + 1) * (1 - tx) + at (ix + 1, iy + 1) * tx) * ty;
+                const float edge = std::min ({ x, y, W - x, H - y }) / 60.0f, vig = 1 - 0.07f * std::max (0.0f, 1 - edge);
+                const float v = (212 + blot * 7 + (rnd.nextFloat() - 0.5f) * 9 - (float) y / H * 8) * vig;
+                const auto c = (juce::uint8) juce::jlimit (0, 255, (int) v); d.setPixelColour (x, y, juce::Colour (c, (juce::uint8) juce::jlimit (0, 255, (int) v - 1), (juce::uint8) juce::jlimit (0, 255, (int) v - 4)));
+            }
+    }
+    juce::Graphics g (plate);
+    for (int i = 0; i < 220; ++i)                                         // scratches
+    {
+        const float x = rnd.nextFloat() * W, y = rnd.nextFloat() * H, a = rnd.nextFloat() * 6.283f, l = 8 + rnd.nextFloat() * 70;
+        g.setColour ((rnd.nextBool() ? juce::Colours::black : juce::Colours::white).withAlpha (0.05f + rnd.nextFloat() * 0.1f));
+        g.drawLine (x, y, x + std::cos (a) * l, y + std::sin (a) * l, 0.6f + rnd.nextFloat() * 0.6f);
+    }
+    for (int i = 0; i < 2600; ++i)                                        // chips and specks, more near the edges
+    {
+        const float x = rnd.nextFloat() * W, y = rnd.nextFloat() * H, edge = std::min ({ x, y, W - x, H - y });
+        if (rnd.nextFloat() > 0.18f + 0.8f * std::exp (-edge / 40)) continue;
+        const float r = 0.4f + rnd.nextFloat() * rnd.nextFloat() * 2.4f; g.setColour (juce::Colour (0xff2a2826).withAlpha (0.25f + rnd.nextFloat() * 0.5f)); g.fillEllipse (x, y, r * 2, r * 1.6f);
+    }
+    // the black frame
+    const float fw = 8; g.setColour (juce::Colour (0xff121214));
+    g.fillRect (0.0f, 0.0f, (float) W, fw); g.fillRect (0.0f, H - fw, (float) W, fw); g.fillRect (0.0f, 0.0f, fw, (float) H); g.fillRect (W - fw, 0.0f, fw, (float) H);
+    g.setColour (juce::Colours::black.withAlpha (0.35f)); g.drawRect (juce::Rectangle<float> (fw, fw, W - fw * 2, H - fw * 2), 2.0f);
+    g.setColour (juce::Colours::white.withAlpha (0.35f)); g.drawRect (juce::Rectangle<float> (fw + 2, fw + 2, W - fw * 2 - 4, H - fw * 2 - 4), 1.0f);
+    for (auto p : { juce::Point<float> (20, 20), juce::Point<float> ((float) W - 20, 20), juce::Point<float> (20, (float) H - 20), juce::Point<float> ((float) W - 20, (float) H - 20) })
+    {
+        auto sc = juce::Rectangle<float> (11, 11).withCentre (p); g.setColour (juce::Colours::black.withAlpha (0.25f)); g.fillEllipse (sc.translated (0.8f, 1.2f).expanded (1));
+        g.setGradientFill (juce::ColourGradient (juce::Colour (0xff4a4a4e), sc.getX(), sc.getY(), juce::Colour (0xff111113), sc.getRight(), sc.getBottom(), false)); g.fillEllipse (sc);
+        g.setColour (juce::Colour (0xff0a0a0b)); g.drawLine (sc.getX() + 2.5f, sc.getBottom() - 3, sc.getRight() - 2.5f, sc.getY() + 3, 1.6f);
+    }
+    // the name, stamped and worn
+    const juce::Rectangle<int> name (40, 12, 260, 46); g.setColour (plateInk); g.setFont (look.cond (34, true)); g.drawText ("RISER RACK", name, juce::Justification::centredLeft);
+    juce::Image::BitmapData d (plate, juce::Image::BitmapData::readWrite);
+    for (int i = 0; i < 900; ++i)
+    {
+        const int x = name.getX() + rnd.nextInt (name.getWidth()), y = name.getY() + rnd.nextInt (name.getHeight()), r = rnd.nextInt (3);
+        for (int a = -r; a <= r; ++a) for (int b = -r; b <= r; ++b) if (a * a + b * b <= r * r && x + a >= 0 && y + b >= 0 && x + a < W && y + b < H)
+        { const auto c = d.getPixelColour (x + a, y + b); if (c.getBrightness() < 0.3f && rnd.nextFloat() < 0.8f) d.setPixelColour (x + a, y + b, juce::Colour ((juce::uint8) 205, (juce::uint8) 203, (juce::uint8) 199)); }
+    }
+}
+
 void Editor::paint (juce::Graphics& g)
 {
-    g.fillAll (back);
-    auto label = [&] (const juce::String& s, int x, int y) { g.setColour (accent); g.setFont (look.font (12, true)); g.drawText (s.toUpperCase(), x, y, 400, 16, juce::Justification::centredLeft); };
-    g.setColour (ink); g.setFont (look.font (28, true)); g.drawText ("Riser Rack", 22, 14, 200, 40, juce::Justification::centredLeft);
-    g.setColour (dim); g.setFont (look.font (13)); g.drawText ("One knob build-ups. " + proc.presetName, 180, 14, 520, 40, juce::Justification::centredLeft);
+    if (plate.getWidth() != getWidth() || plate.getHeight() != getHeight()) makePlate();
+    g.drawImageAt (plate, 0, 0);
+    auto label = [&] (const juce::String& s, int x, int y) { g.setColour (plateInk); g.setFont (look.cond (14.5f, true)); g.drawText (s.toUpperCase(), x, y, 420, 18, juce::Justification::centredLeft); };
+    g.setColour (plateDim); g.setFont (look.cond (14, false)); g.drawText (proc.presetName.toUpperCase(), 236, 14, 500, 42, juce::Justification::centredLeft);
     const float t = proc.tension();
-    const int st = proc.engineState(); g.setFont (look.font (12));
-    g.setColour (st == 1 ? hot : st == 2 ? accent : dim); g.drawText (st == 1 ? (t > 0.85f ? "Building, closing" : t > 0.6f ? "Building, variation" : "Building") : st == 2 ? "Tails ringing out" : "Clean", 22, 330, 300, 16, juce::Justification::centred);
-    label ("FX Release", 22, 358); label ("Effects Closing", 22, 452); label ("FX Variation", 22, 528);
-    g.setColour (dim); g.setFont (look.font (12)); const bool rel = proc.p.getRawParameterValue ("release")->load() > 0.5f;
+    g.setColour (plateInk); g.setFont (look.cond (20, true)); g.drawText ("TENSION  " + juce::String (juce::roundToInt (t * 100)) + "%", 22, 308, 300, 26, juce::Justification::centred);
+    const int st = proc.engineState(); g.setFont (look.cond (12.5f, false));
+    g.setColour (st == 1 ? accent : plateDim); g.drawText (juce::String (st == 1 ? (t > 0.85f ? "BUILDING, CLOSING" : t > 0.6f ? "BUILDING, VARIATION" : "BUILDING") : st == 2 ? "TAILS RINGING OUT" : "CLEAN"), 22, 334, 300, 16, juce::Justification::centred);
+    label ("FX Release", 22, 356); label ("Effects Closing", 22, 450); label ("FX Variation", 22, 526);
+    g.setColour (plateDim); g.setFont (look.font (12)); const bool rel = proc.p.getRawParameterValue ("release")->load() > 0.5f;
     g.drawFittedText (rel ? "Your sound comes back while reverb and delay tails ring out." : "Back to zero cuts everything at once, for clean drops.", 22, 416, 300, 30, juce::Justification::topLeft, 2);
-    g.drawText ("Last 15%", 230, 452, 92, 16, juce::Justification::centredRight); g.drawText ("Last 40%", 230, 528, 92, 16, juce::Justification::centredRight);
-    label ("Effect chain, top to bottom", 340, 74);
+    g.setFont (look.cond (12.5f, false)); g.drawText ("LAST 15%", 230, 450, 92, 18, juce::Justification::centredRight); g.drawText ("LAST 40%", 230, 526, 92, 18, juce::Justification::centredRight);
+    label ("Effect chain, top to bottom", 340, 72);
     const int k = proc.edit.kind[selected];
-    label (k ? juce::String ("Curves: ") + kinds[k].name + ", slot " + juce::String (selected + 1) : juce::String ("Curves"), 740, 74);
-    g.setColour (dim); g.setFont (look.font (12)); g.drawFittedText ("Click to add a point and drag it. Double click or right click a point to delete it. Drag the line itself to bend it.", 740, 634, 418, 32, juce::Justification::topLeft, 2);
-    g.setColour (card); g.fillRoundedRectangle (22.0f, 680.0f, 1136.0f, 32.0f, 8.0f);
-    g.setColour (ink); g.setFont (look.font (13)); g.drawText (message, 36, 680, 1110, 32, juce::Justification::centredLeft);
+    label (k ? juce::String ("Curves: ") + kinds[k].name + ", slot " + juce::String (selected + 1) : juce::String ("Curves"), 740, 72);
+    g.setColour (plateDim); g.setFont (look.font (12)); g.drawFittedText ("Click to add a point and drag it. Double click or right click a point to delete it. Drag the line itself to bend it.", 740, 634, 418, 32, juce::Justification::topLeft, 2);
+    g.setColour (juce::Colours::black.withAlpha (0.3f)); g.fillRoundedRectangle (22.0f, 682.0f, 1136.0f, 30.0f, 4.0f);
+    g.setColour (card); g.fillRoundedRectangle (22.0f, 680.0f, 1136.0f, 30.0f, 4.0f);
+    g.setColour (ink); g.setFont (look.font (13)); g.drawText (message, 36, 680, 1110, 30, juce::Justification::centredLeft);
 }
 
 void Editor::drawGuide (juce::Graphics& g)
@@ -290,8 +368,8 @@ void Editor::drawGuide (juce::Graphics& g)
 
 void Editor::resized()
 {
-    knob.setBounds (52, 70, 240, 240);
-    find ("presets")->setBounds (960, 20, 120, 32); find ("guide")->setBounds (1088, 20, 70, 32);
+    knob.setBounds (62, 62, 220, 240);
+    find ("presets")->setBounds (950, 20, 124, 32); find ("guide")->setBounds (1080, 20, 78, 32);
     find ("rel0")->setBounds (22, 378, 146, 32); find ("rel1")->setBounds (176, 378, 146, 32);
     for (int i = 0; i < 3; ++i) find ("close" + juce::String (i))->setBounds (22 + i * 102, 472, 96, 32);
     for (int i = 0; i < 6; ++i) find ("var" + juce::String (i))->setBounds (22 + (i % 3) * 102, 548 + (i / 3) * 38, 96, 32);
@@ -305,7 +383,7 @@ void Editor::timerCallback()
 {
     const float t = proc.tension(); const int st = proc.engineState(); juce::String sig; sig << (int) proc.p.getRawParameterValue ("release")->load() << (int) proc.p.getRawParameterValue ("closing")->load() << (int) proc.p.getRawParameterValue ("variation")->load();
     if (sig != lastSig) { lastSig = sig; tidy(); }
-    if (std::abs (t - lastT) > 0.0005f || st != lastState) { lastT = t; lastState = st; view.repaint(); repaint (22, 60, 300, 290); knob.repaint(); }
+    if (std::abs (t - lastT) > 0.0005f || st != lastState) { lastT = t; lastState = st; view.repaint(); repaint (22, 300, 300, 52); knob.repaint(); }
 }
 
 juce::AudioProcessorEditor* Processor::createEditor() { return new Editor (*this); }

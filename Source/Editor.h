@@ -6,11 +6,12 @@ class Look : public juce::LookAndFeel_V4
 public:
     Look();
     juce::Font font (float h, bool bold = false) const;
+    juce::Font cond (float h, bool bold = true) const;            // the tall, narrow industrial letters
     void drawButtonBackground (juce::Graphics&, juce::Button&, const juce::Colour&, bool over, bool down) override;
     void drawButtonText (juce::Graphics&, juce::TextButton&, bool over, bool down) override;
     void drawRotarySlider (juce::Graphics&, int x, int y, int w, int h, float pos, float a0, float a1, juce::Slider&) override;
     juce::PopupMenu::Options getOptionsForComboBoxPopupMenu (juce::ComboBox&, juce::Label&) override { return {}; }
-    juce::Typeface::Ptr face[2];
+    juce::Typeface::Ptr face[4];
 };
 
 class Editor;
@@ -76,10 +77,12 @@ public:
     juce::Component* find (const juce::String& id);
     void showGuide() { cover.setVisible (true); cover.toFront (false); }
     juce::String valueText (int slot, int prm, float v) const;
-    static const juce::Colour back, card, btn, btnOver, accent, hot, ink, dim, pick2;
+    static const juce::Colour back, card, btn, btnOver, accent, hot, ink, dim, pick2, plateInk, plateDim;
 private:
     void timerCallback() override;
     void drawGuide (juce::Graphics&);
+    void makePlate();
+    juce::Image plate;
     juce::Slider knob; std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> knobAttach;
     juce::OwnedArray<SlotRow> rows; CurveView view { *this };
     juce::OwnedArray<juce::TextButton> buttons, tabs; Cover cover;

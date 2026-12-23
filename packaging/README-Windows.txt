@@ -1,4 +1,4 @@
-RISER RACK 0.1.0 (Windows, 64 bit)
+RISER RACK 0.1.1 (Windows, 64 bit)
 
 INSTALL
 1. Close Ableton.
