@@ -1,0 +1,20 @@
+# Riser Rack
+
+One-knob build-ups with a modular effects rack. A VST3 and Audio Unit effect for Ableton Live, made for schranz and hard techno transitions.
+
+![The window](docs/preview.png)
+
+- **One Tension knob** drives up to ten effects at once.
+- **Draw a curve** for every effect setting, so you decide exactly how each one moves.
+- **FX Release**: cut clean on the drop, or let the tails ring out.
+- **Effects Closing** (last 15%) and **FX Variation** (last 40%) add a finish without using a slot.
+
+## Download
+
+Get the zip for your computer from [Releases](../../releases). The README inside has the install steps. Patch notes are in [CHANGELOG.md](CHANGELOG.md).
+
+## Build it yourself
+
+`cmake -S . -B build && cmake --build build` downloads [JUCE](https://juce.com) and builds the plugin. Add `-DRR_TESTS=ON` and build `RRTest` for the offline tests.
+
+Made with JUCE. The Geist font is under the SIL Open Font Licence (`Fonts/OFL.txt`).
