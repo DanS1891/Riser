@@ -16,7 +16,11 @@ mkdir -p "$HOME_DIR" "$VST" "$AU"
 : > "$LOG"
 
 # 1. Apple's developer tools (free). The first time, a window asks to install them
-if ! xcode-select -p >/dev/null 2>&1 || ! /usr/bin/xcrun --find clang >/dev/null 2>&1; then
+# Use the Command Line Tools directly when they're there, so a half set-up Xcode can't get in the way
+if [ -x /Library/Developer/CommandLineTools/usr/bin/clang ]; then
+  export DEVELOPER_DIR=/Library/Developer/CommandLineTools
+elif ! /usr/bin/xcrun --find clang >/dev/null 2>&1; then
+  echo "Developer tools check: $(xcode-select -p 2>&1) / $(/usr/bin/xcrun --find clang 2>&1)" >>"$LOG"
   say "Apple's developer tools aren't installed yet."
   echo "A window will open. Press Install, wait for it to finish (about 15 minutes), then run this command again."
   xcode-select --install >/dev/null 2>&1
