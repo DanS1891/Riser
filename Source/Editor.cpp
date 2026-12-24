@@ -115,10 +115,12 @@ void SlotRow::paint (juce::Graphics& g)
 void SlotRow::mouseDown (const juce::MouseEvent& e)
 {
     auto& p = ed.proc; const auto pt = e.getPosition(); const int k = p.edit.kind[index];
+    const bool acts = k && (onArea().contains (pt) || upArea().contains (pt) || downArea().contains (pt) || goneArea().contains (pt));
+    if (acts) ed.remember();
     if (k && onArea().contains (pt)) { p.edit.on[index] = ! p.edit.on[index]; ed.pick (index); ed.changed(); return; }
     if (k && upArea().contains (pt)) { if (index > 0) { p.move (index, -1); ed.pick (index - 1); ed.changed (true); } return; }
     if (k && downArea().contains (pt)) { if (index < slots - 1) { p.move (index, 1); ed.pick (index + 1); ed.changed (true); } return; }
-    if (k && goneArea().contains (pt)) { p.setKind (index, 0); ed.pick (index); ed.changed (true); ed.say ("Slot " + juce::String (index + 1) + " emptied. Undo isn't there yet, so pick it again to bring it back"); return; }
+    if (k && goneArea().contains (pt)) { p.setKind (index, 0); ed.pick (index); ed.changed (true); ed.say ("Slot " + juce::String (index + 1) + " emptied. Press Undo to bring it back"); return; }
     ed.pick (index);
     if (! k || nameArea().contains (pt) || e.mods.isPopupMenu()) ed.chooseKind (index);
 }
@@ -170,6 +172,7 @@ void CurveView::mouseDown (const juce::MouseEvent& e)
 {
     const int k = ed.proc.edit.kind[ed.selected]; if (! k) return; auto& c = ed.curve();
     dragging = pointAt (e.position); bending = -1;
+    if (dragging >= 0 || area().expanded (8).contains (e.position)) ed.remember();
     if (dragging >= 0 && e.mods.isPopupMenu()) { c.remove (dragging); dragging = -1; ed.changed(); return; }
     if (dragging >= 0) return;
     if (! area().expanded (8).contains (e.position)) return;
@@ -194,6 +197,7 @@ void CurveView::mouseDrag (const juce::MouseEvent& e)
 void CurveView::mouseDoubleClick (const juce::MouseEvent& e)
 {
     const int i = pointAt (e.position); auto& c = ed.curve();
+    if ((i > 0 && i < c.n - 1) || bending >= 0) ed.remember();
     if (i > 0 && i < c.n - 1) { c.remove (i); dragging = -1; ed.changed(); }
     else if (bending >= 0) { c.bend[bending] = 0; bending = -1; ed.changed(); }
 }
@@ -215,13 +219,14 @@ Editor::Editor (Processor& p) : AudioProcessorEditor (p), proc (p)
     for (int i = 0; i < 3; ++i) add (closings[i], "close" + juce::String (i), [setP, i] { setP ("closing", (float) i); }, i == 0 ? "The last 15% carries on as the chain goes" : i == 1 ? "The last 15% gets darker and further away" : "The last 15% slows down, like a record being stopped", 12.5f);
     for (int i = 0; i < 6; ++i) add (variations[i], "var" + juce::String (i), [setP, i] { setP ("variation", (float) i); },
         juce::StringArray { "No variation", "Digital breakdown: fewer bits, lower sample rate", "Gets narrower, down to mono", "Gets wider", "Moves left and right, once a bar", "Chops it in sixteenths" }[i], 12);
-    add ("Build-ups", "presets", [this] {
-        juce::PopupMenu m; const auto& all = presets(); for (int i = 0; i < (int) all.size(); ++i) m.addItem (i + 1, juce::String (all[(size_t) i].name) + "   -   " + all[(size_t) i].about);
-        m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (find ("presets")), [this] (int r) { if (r > 0) { proc.loadPreset (r - 1); pick (0); say ("Loaded " + proc.presetName + ". Turn Tension to hear it"); } });
-    }, "Ready-made build-ups to start from");
+    add ("Load preset", "presets", [this] { rackPresets(); }, "Ready-made build-ups, and the ones you saved");
+    add ("Save preset", "save", [this] { saveRackPreset(); }, "Save the whole rack, with its curves and switches, to use again in any project");
+    add ("Undo", "undo", [this] { undoLast(); }, "Takes back the last change to the rack");
+    add ("Shuffle order", "shuffle", [this] { shuffleChain(); }, "Puts the effects in a random new order. Press Undo if you don't like it");
+    add ("Slot presets", "slotp", [this] { slotPresets (selected); }, "Ready-made settings for the effect in this slot, and ones you saved", 12.5f);
     add ("Guide", "guide", [this] { showGuide(); }, "How it works");
     add ("Snap", "snap", [this] { view.snap = ! view.snap; tidy(); }, "Points land on the grid");
-    add ("Reset", "resetc", [this] { const int k = proc.edit.kind[selected]; if (! k) return; curve() = Curve::line (kinds[k].from[param], kinds[k].to[param]); changed(); }, "Back to a straight line");
+    add ("Reset", "resetc", [this] { const int k = proc.edit.kind[selected]; if (! k) return; remember(); curve() = Curve::line (kinds[k].from[param], kinds[k].to[param]); changed(); }, "Back to a straight line");
     for (int i = 0; i < slots; ++i) { auto* r = rows.add (new SlotRow (*this, i)); addAndMakeVisible (r); }
     for (int i = 0; i < 3; ++i) { auto* t = tabs.add (new juce::TextButton()); t->getProperties().set ("size", 13.5f); t->onClick = [this, i] { param = i; tidy(); }; addAndMakeVisible (t); }
     addAndMakeVisible (view); cover.draw = [this] (juce::Graphics& g) { drawGuide (g); }; addChildComponent (cover);
@@ -237,11 +242,118 @@ void Editor::chooseKind (int slot)
 {
     juce::PopupMenu m; m.addSectionHeader ("Slot " + juce::String (slot + 1));
     for (int k = 1; k < kindCount; ++k) m.addItem (k, juce::String (kinds[k].name) + "   -   " + kinds[k].what, true, proc.edit.kind[slot] == k);
-    if (proc.edit.kind[slot]) { m.addSeparator(); m.addItem (100, "Empty this slot"); }
+    m.addSeparator(); m.addItem (101, "Presets for this slot...");
+    if (proc.edit.kind[slot]) m.addItem (100, "Empty this slot");
     m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (rows[slot]), [this, slot] (int r) {
-        if (r <= 0) return; proc.setKind (slot, r == 100 ? 0 : r); pick (slot); param = 0; changed (true); tidy();
+        if (r == 101) { slotPresets (slot); return; }
+        if (r <= 0) return; proc.remember(); proc.setKind (slot, r == 100 ? 0 : r); pick (slot); param = 0; changed (true); tidy();
         say (r == 100 ? "Emptied" : juce::String (kinds[r].name) + " is in slot " + juce::String (slot + 1) + ". Shape its curves on the right");
     });
+}
+
+void Editor::askName (const juce::String& title, const juce::String& start, std::function<void (juce::String)> done)
+{
+    auto* w = new juce::AlertWindow (title, "Type a name for it", juce::MessageBoxIconType::NoIcon, this);
+    w->addTextEditor ("name", start); w->addButton ("Save", 1, juce::KeyPress (juce::KeyPress::returnKey)); w->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    w->enterModalState (true, juce::ModalCallbackFunction::create ([w, done] (int r) {
+        const auto n = juce::File::createLegalFileName (w->getTextEditorContents ("name").trim()); if (r == 1 && n.isNotEmpty()) done (n);
+    }), true);
+}
+
+static juce::Array<juce::File> filesIn (const juce::File& dir, const char* ext)
+{
+    auto a = dir.findChildFiles (juce::File::findFiles, false, juce::String ("*") + ext); a.sort(); return a;
+}
+
+void Editor::rackPresets()
+{
+    juce::PopupMenu m; m.addSectionHeader ("Ready-made build-ups");
+    const auto& all = presets(); for (int i = 0; i < (int) all.size(); ++i) m.addItem (i + 1, juce::String (all[(size_t) i].name) + "   -   " + all[(size_t) i].about);
+    const auto mine = filesIn (Processor::folder (false), Processor::rackExt);
+    m.addSectionHeader ("My presets"); if (mine.isEmpty()) m.addItem (-1, "None yet. Press Save preset to make one", false);
+    for (int i = 0; i < mine.size(); ++i) m.addItem (1000 + i, mine[i].getFileNameWithoutExtension());
+    m.addSeparator(); m.addItem (900, "Load from a file..."); m.addItem (901, "Open my presets folder");
+    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (find ("presets")), [this, mine] (int r) {
+        if (r >= 1 && r <= (int) presets().size()) { proc.remember(); proc.loadPreset (r - 1); pick (0); say ("Loaded " + proc.presetName + ". Turn Tension to hear it"); return; }
+        if (r >= 1000 && r - 1000 < mine.size()) { proc.remember(); if (proc.loadRack (mine[r - 1000])) { pick (0); say ("Loaded " + proc.presetName); } else say ("Couldn't read that preset"); return; }
+        if (r == 901) { Processor::folder (false).createDirectory(); Processor::folder (false).startAsProcess(); return; }
+        if (r != 900) return;
+        chooser = std::make_unique<juce::FileChooser> ("Load a Riser Rack preset", Processor::folder (false), juce::String ("*") + Processor::rackExt);
+        chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles, [this] (const juce::FileChooser& fc) {
+            const auto f = fc.getResult(); if (! f.existsAsFile()) return; proc.remember();
+            if (proc.loadRack (f)) { pick (0); say ("Loaded " + proc.presetName); } else say ("That file isn't a Riser Rack preset");
+        });
+    });
+}
+
+void Editor::saveRackPreset()
+{
+    askName ("Save preset", proc.presetName, [this] (juce::String n) {
+        const auto f = Processor::folder (false).getChildFile (n + Processor::rackExt); const bool had = f.existsAsFile();
+        if (proc.saveRack (f)) { proc.presetName = n; say ((had ? "Replaced " : "Saved ") + n + ". It's under Load preset, in My presets"); }
+        else say ("Couldn't save it. Check your Documents folder can be written to");
+    });
+}
+
+void Editor::slotPresets (int slot)
+{
+    const int k = proc.edit.kind[slot]; const auto& all = rr::slotPresets(); juce::PopupMenu m;
+    juce::Array<juce::File> mine;
+    if (k)
+    {
+        m.addSectionHeader (juce::String (kinds[k].name) + " presets, slot " + juce::String (slot + 1));
+        for (int i = 0; i < (int) all.size(); ++i) if (all[(size_t) i].kind == k) m.addItem (i + 1, all[(size_t) i].name);
+        for (auto& f : filesIn (Processor::folder (true), Processor::slotExt))
+            if (auto x = juce::parseXML (f)) if (x->getIntAttribute ("kind") == k) mine.add (f);
+        m.addSectionHeader ("My " + juce::String (kinds[k].name) + " presets"); if (mine.isEmpty()) m.addItem (-1, "None yet", false);
+        for (int i = 0; i < mine.size(); ++i) m.addItem (1000 + i, mine[i].getFileNameWithoutExtension());
+    }
+    // every ready-made one, by effect. Picking one from another effect swaps the effect too
+    juce::PopupMenu other;
+    for (int kk = 1; kk < kindCount; ++kk)
+    {
+        if (kk == k) continue; juce::PopupMenu sub;
+        for (int i = 0; i < (int) all.size(); ++i) if (all[(size_t) i].kind == kk) sub.addItem (i + 1, all[(size_t) i].name);
+        if (sub.getNumItems()) other.addSubMenu (kinds[kk].name, sub);
+    }
+    if (! k) m.addSectionHeader ("Pick a ready-made effect for slot " + juce::String (slot + 1));
+    m.addSubMenu (k ? "Other effects" : "Effects", other);
+    m.addSeparator();
+    m.addItem (900, "Save this slot as a preset...", k > 0); m.addItem (902, "Load from a file..."); m.addItem (901, "Open my slot presets folder");
+    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (rows[slot]), [this, slot, mine] (int r) {
+        const auto& all = rr::slotPresets();
+        if (r >= 1 && r <= (int) all.size()) { proc.remember(); proc.applySlotPreset (slot, all[(size_t) r - 1]); pick (slot); changed (true); tidy(); say (juce::String (all[(size_t) r - 1].name) + " loaded into slot " + juce::String (slot + 1)); return; }
+        if (r >= 1000 && r - 1000 < mine.size()) { proc.remember(); if (proc.loadSlot (slot, mine[r - 1000])) { pick (slot); changed (true); tidy(); say (mine[r - 1000].getFileNameWithoutExtension() + " loaded into slot " + juce::String (slot + 1)); } else say ("Couldn't read that slot preset"); return; }
+        if (r == 901) { Processor::folder (true).createDirectory(); Processor::folder (true).startAsProcess(); return; }
+        if (r == 900)
+        {
+            askName ("Save slot preset", juce::String (kinds[proc.edit.kind[slot]].name) + " - mine", [this, slot] (juce::String n) {
+                const auto f = Processor::folder (true).getChildFile (n + Processor::slotExt);
+                say (proc.saveSlot (slot, f) ? "Saved " + n + ". It's under Slot presets whenever this effect is selected" : juce::String ("Couldn't save it"));
+            });
+            return;
+        }
+        if (r != 902) return;
+        chooser = std::make_unique<juce::FileChooser> ("Load a slot preset", Processor::folder (true), juce::String ("*") + Processor::slotExt);
+        chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles, [this, slot] (const juce::FileChooser& fc) {
+            const auto f = fc.getResult(); if (! f.existsAsFile()) return; proc.remember();
+            if (proc.loadSlot (slot, f)) { pick (slot); changed (true); tidy(); say (f.getFileNameWithoutExtension() + " loaded into slot " + juce::String (slot + 1)); } else say ("That file isn't a slot preset");
+        });
+    });
+}
+
+void Editor::shuffleChain()
+{
+    int filled = 0; for (int s = 0; s < slots; ++s) filled += proc.edit.kind[s] > 0;
+    if (filled < 2) { say ("Add at least two effects to shuffle them"); return; }
+    proc.remember(); juce::Random rnd; proc.shuffle (rnd); pick (0); changed (true); tidy();
+    say ("New order. Order matters: reverb before a cut sounds different to after. Press Undo to go back");
+}
+
+void Editor::undoLast()
+{
+    if (! proc.undo()) { say ("Nothing to undo"); return; }
+    pick (std::min (selected, slots - 1)); changed (true); tidy(); say ("Undone");
 }
 
 juce::String Editor::valueText (int slot, int prm, float v) const
@@ -264,6 +376,7 @@ void Editor::tidy()
     dynamic_cast<juce::Button*> (find ("rel0"))->setToggleState (! rel, juce::dontSendNotification); dynamic_cast<juce::Button*> (find ("rel1"))->setToggleState (rel, juce::dontSendNotification);
     for (int i = 0; i < 3; ++i) dynamic_cast<juce::Button*> (find ("close" + juce::String (i)))->setToggleState (cl == i, juce::dontSendNotification);
     for (int i = 0; i < 6; ++i) dynamic_cast<juce::Button*> (find ("var" + juce::String (i)))->setToggleState (va == i, juce::dontSendNotification);
+    find ("undo")->setEnabled (proc.canUndo());
     dynamic_cast<juce::Button*> (find ("snap"))->setToggleState (view.snap, juce::dontSendNotification);
     const int k = proc.edit.kind[selected];
     for (int i = 0; i < 3; ++i) { tabs[i]->setVisible (k && i < kinds[k].count); tabs[i]->setButtonText (kinds[k].params[i]); tabs[i]->setToggleState (i == param, juce::dontSendNotification); }
@@ -329,7 +442,7 @@ void Editor::paint (juce::Graphics& g)
     if (plate.getWidth() != getWidth() || plate.getHeight() != getHeight()) makePlate();
     g.drawImageAt (plate, 0, 0);
     auto label = [&] (const juce::String& s, int x, int y) { g.setColour (plateInk); g.setFont (look.cond (14.5f, true)); g.drawText (s.toUpperCase(), x, y, 420, 18, juce::Justification::centredLeft); };
-    g.setColour (plateDim); g.setFont (look.cond (14, false)); g.drawText (proc.presetName.toUpperCase(), 236, 14, 500, 42, juce::Justification::centredLeft);
+    g.setColour (plateDim); g.setFont (look.cond (14, false)); g.drawText (proc.presetName.toUpperCase(), 236, 14, 540, 42, juce::Justification::centredLeft);
     const float t = proc.tension();
     g.setColour (plateInk); g.setFont (look.cond (20, true)); g.drawText ("TENSION  " + juce::String (juce::roundToInt (t * 100)) + "%", 22, 308, 300, 26, juce::Justification::centred);
     const int st = proc.engineState(); g.setFont (look.cond (12.5f, false));
@@ -355,8 +468,8 @@ void Editor::drawGuide (juce::Graphics& g)
         { "Put it on a track or a group", "Drag Riser Rack onto the track you want to build, or onto a group or the master. Pick a build-up to start from." },
         { "Automate Tension", "Draw Tension rising over the bars before the drop, then straight back to 0 on the drop. Or ride the knob live." },
         { "FX Release", "Off: everything cuts the moment Tension hits 0. On: your sound comes back and the reverb and delay tails fade naturally." },
-        { "Build your chain", "Up to ten effects, top to bottom. Click a slot to change it, the arrows move it, On and Off try it without." },
-        { "Draw the curves", "Each effect setting follows its own curve as Tension rises. Click to add points, drag the line to bend it. Snap keeps them on the grid." },
+        { "Build your chain", "Up to ten effects, top to bottom. Click a slot to change it, the arrows move it, On and Off try it without. Shuffle order mixes them up, and Undo takes it back." },
+        { "Curves and presets", "Each setting follows its own curve as Tension rises. Click to add points, drag the line to bend it. Slot presets has ready-made curves for each effect. Save preset keeps the whole rack." },
         { "Closing and Variation", "Closing shapes the last 15% of the build. Variation adds one more change over the last 40%. Neither takes a slot." },
     };
     for (int i = 0; i < 6; ++i)
@@ -369,7 +482,8 @@ void Editor::drawGuide (juce::Graphics& g)
 void Editor::resized()
 {
     knob.setBounds (62, 62, 220, 240);
-    find ("presets")->setBounds (950, 20, 124, 32); find ("guide")->setBounds (1080, 20, 78, 32);
+    find ("undo")->setBounds (788, 20, 66, 32); find ("save")->setBounds (860, 20, 104, 32); find ("presets")->setBounds (970, 20, 104, 32); find ("guide")->setBounds (1080, 20, 78, 32);
+    find ("shuffle")->setBounds (606, 64, 114, 24); find ("slotp")->setBounds (1046, 64, 112, 24);
     find ("rel0")->setBounds (22, 378, 146, 32); find ("rel1")->setBounds (176, 378, 146, 32);
     for (int i = 0; i < 3; ++i) find ("close" + juce::String (i))->setBounds (22 + i * 102, 472, 96, 32);
     for (int i = 0; i < 6; ++i) find ("var" + juce::String (i))->setBounds (22 + (i % 3) * 102, 548 + (i / 3) * 38, 96, 32);

@@ -31,6 +31,26 @@ public:
     void move (int slot, int by);
     void loadPreset (int i);
     void publish();
+    // whole-rack presets: the slots, their curves and the three switches. Saved as small text files
+    juce::ValueTree rackTree (bool withSwitches) const;
+    bool applyRack (const juce::ValueTree&, bool withSwitches);
+    bool saveRack (const juce::File&) const;
+    bool loadRack (const juce::File&);
+    // one slot's presets: its effect and its three curves
+    juce::ValueTree slotTree (int slot) const;
+    bool applySlot (int slot, const juce::ValueTree&);
+    void applySlotPreset (int slot, const rr::SlotPreset&);
+    bool saveSlot (int slot, const juce::File&) const;
+    bool loadSlot (int slot, const juce::File&);
+    // a new random order for the effects in the chain. Empty slots stay at the bottom
+    void shuffle (juce::Random&);
+    // undo: call remember() before a change
+    void remember();
+    bool undo();
+    bool canUndo() const { return ! undos.empty(); }
+    static juce::File folder (bool slots);       // Documents/Riser Rack/Presets or Slot presets
+    static constexpr const char* rackExt = ".riserrack";
+    static constexpr const char* slotExt = ".riserslot";
     float tension() const { return p.getRawParameterValue ("tension")->load(); }
     int engineState() const { return engine.state(); }
     double bpm() const { return bpmNow.load(); }
@@ -40,6 +60,7 @@ private:
     rr::Engine engine; double sr = 48000; int block = 512; std::atomic<double> bpmNow { 150 }; double ownPpq = 0;
     std::unique_ptr<rr::Module> owned[rr::slots];
     std::vector<std::pair<juce::uint32, std::unique_ptr<rr::Module>>> retired;     // kept a moment, in case the audio is still using them
+    std::vector<juce::ValueTree> undos;
     rr::Rack pending; std::atomic<bool> fresh { false }; juce::SpinLock lock;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (Processor)
 };

@@ -8,6 +8,8 @@ One-knob build-ups with a modular effects rack. A VST3 and Audio Unit effect for
 - **Draw a curve** for every effect setting, so you decide exactly how each one moves.
 - **FX Release**: cut clean on the drop, or let the tails ring out.
 - **Effects Closing** (last 15%) and **FX Variation** (last 40%) add a finish without using a slot.
+- **Save and load presets** of the whole rack, and **Slot presets** for each effect in the chain.
+- **Shuffle order** tries the effects in a random order, and **Undo** takes it back.
 
 ## Download
 

@@ -45,4 +45,47 @@ inline const std::vector<Preset>& presets()
     };
     return p;
 }
+
+// ready-made settings for one slot. kind, name, then its three curves
+struct SlotPreset { int kind; const char* name; std::array<Curve, 3> c; };
+inline Curve P (std::initializer_list<std::array<float, 3>> pts) { return Curve::of (pts); }
+inline const std::vector<SlotPreset>& slotPresets()
+{
+    static const std::vector<SlotPreset> p {
+        { 1, "Slow sweep", { L (0, 0.75f, 0.5f), L (0.1f, 0.4f), L (0, 0) } },
+        { 1, "Late and sharp", { L (0, 0.85f, 0.85f), L (0.2f, 0.75f, 0.6f), L (0, 0) } },
+        { 1, "Kick removal", { P ({ { 0, 0, 0 }, { 0.3f, 0.45f, -0.4f }, { 1, 0.55f, 0 } }), L (0.1f, 0.2f), L (0, 0) } },
+        { 2, "Gentle darkening", { L (0, 0.35f), L (0.1f, 0.2f), L (0, 0) } },
+        { 2, "Underwater", { L (0, 0.8f, -0.4f), L (0.2f, 0.6f), L (0, 0) } },
+        { 2, "Resonant close", { L (0, 0.65f, 0.4f), L (0.2f, 0.85f), L (0, 0) } },
+        { 3, "Big hall swell", { L (0.5f, 1), L (0, 0.8f, 0.3f), L (0.6f, 0.4f) } },
+        { 3, "Short room", { L (0.2f, 0.35f), L (0, 0.5f), L (0.5f, 0.5f) } },
+        { 3, "Dark plate", { L (0.5f, 0.8f), L (0, 0.6f, 0.4f), L (0.3f, 0.05f) } },
+        { 3, "Wash at the end", { L (0.6f, 1), P ({ { 0, 0, 0 }, { 0.7f, 0.1f, 0 }, { 1, 0.95f, -0.3f } }), L (0.5f, 0.3f) } },
+        { 4, "Quarter throws", { L (0.15f, 0.15f), L (0.2f, 0.65f), L (0, 0.55f) } },
+        { 4, "Speeding echoes", { L (0.15f, 0.95f), L (0.3f, 0.8f), L (0, 0.6f, -0.2f) } },
+        { 4, "Dub feedback", { L (0.3f, 0.3f), L (0.3f, 0.92f, 0.4f), L (0, 0.7f) } },
+        { 5, "Sixteenths to 32nds", { P ({ { 0, 0.45f, 0 }, { 0.7f, 0.55f, 0 }, { 1, 0.75f, 0 } }), L (0, 1, 0.3f), L (0.6f, 0.9f) } },
+        { 5, "Eighths, soft", { L (0.3f, 0.3f), L (0, 0.6f), L (0.1f, 0.2f) } },
+        { 5, "Machine gun", { L (0.45f, 0.95f, 0.6f), L (0.2f, 1), L (0.8f, 1) } },
+        { 6, "Classic roll", { L (0, 1), L (0, 0.85f, 0.3f), L (0, 0) } },
+        { 6, "Last bar only", { L (0.6f, 1), P ({ { 0, 0, 0 }, { 0.75f, 0, 0 }, { 1, 0.9f, 0 } }), L (0, 0) } },
+        { 7, "Jet sweep", { L (0.1f, 0.6f), L (0.3f, 0.9f), L (0, 0.6f) } },
+        { 7, "Metallic", { L (0.6f, 0.9f), L (0.8f, 1), L (0.2f, 0.7f) } },
+        { 8, "White noise up", { L (0, 0.7f, 0.5f), L (0.1f, 1), L (0.6f, 1) } },
+        { 8, "Low rumble wind", { L (0, 0.45f, 0.3f), L (0, 0.35f), L (1, 1) } },
+        { 8, "Noise at the end", { L (0, 0.8f, 0.9f), L (0.4f, 1), L (0.8f, 1) } },
+        { 9, "Octave climb", { L (0, 1, 0.7f), L (0, 0.5f, 0.5f), L (0, 0) } },
+        { 9, "Fifth up", { L (0.58f, 0.58f), L (0, 0.45f), L (0, 0) } },
+        { 10, "Dissolve", { L (0.6f, 0.15f), L (0.1f, 0.9f), L (0, 0.85f, 0.2f) } },
+        { 10, "Glitch cloud", { L (0.2f, 0.05f), L (0.5f, 1), L (0, 0.6f) } },
+        { 11, "Slow decay", { L (0, 0.75f, 0.4f), L (0, 0.55f, 0.5f), L (0, 0.85f) } },
+        { 11, "Lo-fi at the end", { L (0, 0.85f, 0.9f), L (0, 0.7f, 0.9f), L (0, 1, 0.6f) } },
+        { 12, "Warm push", { L (0, 0.45f), L (0.4f, 0.4f), L (0, 0.6f) } },
+        { 12, "Industrial grind", { L (0.1f, 0.95f), L (0.6f, 0.85f), L (0.2f, 1) } },
+        { 13, "Widen up", { L (0.5f, 1), L (1, 1), L (0, 0) } },
+        { 13, "Narrow and fade", { L (0.5f, 0), L (1, 0.6f), L (0, 0) } },
+    };
+    return p;
+}
 }

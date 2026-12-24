@@ -2,6 +2,23 @@
 
 Newest first. Times are UK time.
 
+## v0.2.0 (24 December 2026, 12:38)
+
+**Presets**
+- **Save preset**: saves the whole rack (effects, order, curves, FX Release, Closing and Variation) under a name you type. Kept in Documents/Riser Rack/Presets, so every project can use it.
+- **Load preset**: the ready-made build-ups, then your own under My presets. Also loads a preset file from anywhere (`.riserrack`), and opens the presets folder.
+- **Slot presets**, for each effect in the chain: 33 ready-made settings, at least two for every effect (for example Reverb: Big hall swell, Short room, Dark plate, Wash at the end). Save any slot as your own (`.riserslot`, in Documents/Riser Rack/Slot presets) and load it into any slot. Also in each slot's menu.
+- From the Slot presets menu, Other effects puts a different effect in the slot with its settings ready.
+
+**Shuffle order**
+- Puts the effects in the chain in a random new order. The same effects stay in, empty slots stay at the bottom, and it always gives a different order.
+
+**Undo**
+- Takes back the last 40 rack changes: shuffles, presets, curve edits, moving, emptying or turning a slot off.
+
+**Checks**
+- All offline tests pass, plus new ones: saving and loading both kinds of preset, broken files refused, every slot preset plays cleanly, shuffle keeps the same effects, and undo goes back step by step.
+
 ## v0.1.1 (23 December 2026, 16:46)
 
 **New look**

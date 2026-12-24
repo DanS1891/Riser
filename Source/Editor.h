@@ -72,6 +72,14 @@ public:
     void changed (bool all = false);              // after the rack changes
     void pick (int slot) { selected = slot; param = std::min (param, std::max (0, rr::kinds[proc.edit.kind[slot]].count - 1)); tidy(); }
     void chooseKind (int slot);
+    void slotPresets (int slot);                  // the menu of presets for one slot
+    void rackPresets();                           // the Load preset menu
+    void saveRackPreset();
+    void shuffleChain();
+    void undoLast();
+    void remember() { proc.remember(); tidy(); }
+    void askName (const juce::String& title, const juce::String& start, std::function<void (juce::String)> done);
+    std::unique_ptr<juce::FileChooser> chooser;
     void say (const juce::String& s) { message = s; repaint(); }
     void tidy();
     juce::Component* find (const juce::String& id);

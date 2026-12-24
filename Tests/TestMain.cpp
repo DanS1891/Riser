@@ -1,3 +1,4 @@
+#include <set>
 // Offline checks: curves, every effect, the release, closing and variation, saving, and pictures of the window
 #include "../Source/Editor.h"
 using namespace rr;
@@ -109,6 +110,32 @@ int main (int argc, char** argv)
         ok (q.edit.kind[2] == p.edit.kind[2] && ! q.edit.on[1] && q.edit.curve[2][1].n == 3 && std::abs (q.edit.curve[2][1].at (0.5f) - p.edit.curve[2][1].at (0.5f)) < 1e-3f && (int) q.p.getRawParameterValue ("variation")->load() == 4, "a project opens as it was left");
         q.setStateInformation ("nonsense", 8); ok (q.edit.kind[2] == p.edit.kind[2], "a damaged project changes nothing");
     }
+    // ---- presets you save, slot presets, shuffle and undo
+    {
+        p.loadPreset (2); p.edit.curve[1][0] = Curve::of ({ { 0, 0.2f, 0 }, { 0.5f, 0.9f, 0.3f }, { 1, 0.1f, 0 } }); param (p, "closing", 1); param (p, "variation", 3);
+        const auto f = out.getChildFile ("Mine.riserrack"); f.deleteFile(); ok (p.saveRack (f), "a preset saves to a file");
+        Processor q; q.prepareToPlay (SR, 512); q.loadPreset (5);
+        ok (q.loadRack (f) && q.edit.kind[1] == p.edit.kind[1] && std::abs (q.edit.curve[1][0].at (0.4f) - p.edit.curve[1][0].at (0.4f)) < 1e-3f
+            && (int) q.p.getRawParameterValue ("closing")->load() == 1 && (int) q.p.getRawParameterValue ("variation")->load() == 3 && q.presetName == "Mine", "and loads back the same, switches too");
+        const auto junk = out.getChildFile ("junk.riserrack"); junk.replaceWithText ("not a preset"); const int before = q.edit.kind[0];
+        ok (! q.loadRack (junk) && q.edit.kind[0] == before, "a broken preset file changes nothing");
+        int bad2 = 0; for (auto& sp : slotPresets()) { q.applySlotPreset (3, sp); bad2 += q.edit.kind[3] != sp.kind || ! q.edit.on[3]; }
+        ok (bad2 == 0, juce::String ((int) slotPresets().size()) + " slot presets load into a slot");
+        bool covered = true; for (int k = 1; k < kindCount; ++k) { int c = 0; for (auto& sp : slotPresets()) c += sp.kind == k; covered = covered && c >= 2; }
+        ok (covered, "every effect has at least two slot presets");
+        { p.loadPreset (0); auto o = run (p, h, in, build); for (auto& sp : slotPresets()) { p.applySlotPreset (0, sp); auto o2 = run (p, h, loop (2.5), [] (double s) { return (float) std::min (1.0, s / 2); }); if (! finite (o2) || o2.getMagnitude (0, 0, o2.getNumSamples()) > 4) { ok (false, juce::String ("slot preset sounds: ") + sp.name); } } ok (true, "every slot preset plays cleanly"); }
+        p.loadPreset (2); const auto sf = out.getChildFile ("Mine.riserslot"); sf.deleteFile(); ok (p.saveSlot (1, sf), "a slot saves to a file");
+        q.setKind (6, 0); ok (q.loadSlot (6, sf) && q.edit.kind[6] == p.edit.kind[1] && std::abs (q.edit.curve[6][1].at (0.7f) - p.edit.curve[1][1].at (0.7f)) < 1e-3f, "and loads into another slot");
+        ok (! p.saveSlot (9, out.getChildFile ("empty.riserslot")) || p.edit.kind[9], "an empty slot isn't saved");
+        p.loadPreset (0); std::multiset<int> was; int filled = 0; for (int s2 = 0; s2 < slots; ++s2) if (p.edit.kind[s2]) { was.insert (p.edit.kind[s2]); ++filled; }
+        juce::Random rnd (7); bool same = true, packed = true; std::multiset<int> now;
+        for (int t = 0; t < 5; ++t) { const auto prior = p.rackTree (false).toXmlString(); p.shuffle (rnd); same = same && p.rackTree (false).toXmlString() == prior; }
+        for (int s2 = 0; s2 < slots; ++s2) { if (p.edit.kind[s2]) now.insert (p.edit.kind[s2]); packed = packed && (s2 < filled) == (p.edit.kind[s2] > 0); }
+        ok (now == was && packed && ! same, "shuffle changes the order, keeps the same effects, empties stay at the bottom");
+        { auto o = run (p, h, in, build); ok (finite (o), "a shuffled rack plays"); }
+        p.loadPreset (1); const auto keep = p.rackTree (true).toXmlString(); p.remember(); p.setKind (0, 0); p.shuffle (rnd); p.remember(); p.setKind (1, 7);
+        ok (p.undo() && p.undo() && p.rackTree (true).toXmlString() == keep && ! p.undo(), "undo goes back step by step");
+    }
     // ---- the window
     {
         p.loadPreset (0); param (p, "tension", 0.72f); std::unique_ptr<Editor> e (dynamic_cast<Editor*> (p.createEditor()));
@@ -117,6 +144,7 @@ int main (int argc, char** argv)
         const double t0 = juce::Time::getMillisecondCounterHiRes(); for (int i = 0; i < 20; ++i) { juce::Image im (juce::Image::RGB, 1180, 724, true); juce::Graphics g (im); e->paintEntireComponent (g, false); }
         std::cout << "      drawing the window: " << (juce::Time::getMillisecondCounterHiRes() - t0) / 20 << " ms" << std::endl;
         dynamic_cast<juce::Button*> (e->find ("close2"))->triggerClick(); juce::MessageManager::getInstance()->runDispatchLoopUntil (50); ok ((int) p.p.getRawParameterValue ("closing")->load() == 2, "Slowdown button");
+        e->pick (1); e->tidy(); shot ("after-undo-state");
         e->showGuide(); shot ("guide");
     }
     std::cout << (bad ? juce::String (bad) + " FAILED" : juce::String ("ALL PASSED")) << std::endl;
