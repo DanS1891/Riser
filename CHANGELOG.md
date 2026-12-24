@@ -2,6 +2,10 @@
 
 Newest first. Times are UK time.
 
+## Mac build script update (24 December 2026, 13:14)
+
+- `build-on-my-mac.sh` now also builds Lead Maker (from the LeadGen repo). Run it with `bash -s lead` for Lead Maker only.
+
 ## v0.2.0 (24 December 2026, 12:38)
 
 **Presets**

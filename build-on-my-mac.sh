@@ -1,9 +1,9 @@
 #!/bin/bash
 # Builds Dan's plugins on this Mac and puts them in the plugin folders. Free: it only uses Apple's own developer tools.
 # Run it with:  curl -fsSL https://raw.githubusercontent.com/DanS1891/Riser/main/build-on-my-mac.sh | bash
-# Or just some: ... | bash -s riser vocal chords
+# Or just some: ... | bash -s riser vocal chords lead
 set -u
-WHAT="${*:-riser vocal chords}"
+WHAT="${*:-riser vocal chords lead}"
 HOME_DIR="$HOME/Library/Caches/Dan Shaw build"
 LOG="$HOME/Desktop/plugin-build-log.txt"
 VST="$HOME/Library/Audio/Plug-Ins/VST3"
@@ -67,7 +67,8 @@ for w in $WHAT; do
     chords)
       build chord-maker ChordMaker "Chord Maker"
       mkdir -p "$MAX" && /usr/bin/python3 "$HOME_DIR/src/chord-maker/Device/build.py" "$MAX" >>"$LOG" 2>&1 && echo "  Chord Maker Big.amxd is in your Ableton User Library, under Max MIDI Effect." ;;
-    *) echo "Unknown: $w (use riser, vocal or chords)" ;;
+    lead) build LeadGen LeadMaker "Lead Maker" ;;
+    *) echo "Unknown: $w (use riser, vocal, chords or lead)" ;;
   esac
 done
 killall -9 AudioComponentRegistrar >/dev/null 2>&1 || true
